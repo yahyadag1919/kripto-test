@@ -1,0 +1,56 @@
+name: test
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: {group: test, cancel-in-progress: false}
+jobs:
+  calistir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: pip install -q requests pandas numpy yfinance lxml
+      - id: gun
+        run: echo "gun=$(date -u +%Y%m%d)" >> $GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: veri_onbellek
+          key: veri-${{ steps.gun.outputs.gun }}
+      - id: ay
+        run: echo "ay=$(date -u +%Y%m)" >> $GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: veri_uzun
+          key: uzun-${{ steps.ay.outputs.ay }}
+          restore-keys: uzun-
+      - uses: actions/cache@v4
+        with:
+          path: veri_metrik
+          key: metrik-${{ github.run_id }}
+          restore-keys: metrik-
+      - name: test
+        env:
+          COINALYZE_KEY: ${{ secrets.COINALYZE_KEY }}
+        run: |
+          set +e
+          CMD=$(head -1 test_komut.txt)
+          mkdir -p test_sonuclari
+          bash -c "$CMD" > test_sonuclari/cikti.txt 2>&1
+          echo "cikis_kodu: $?" >> test_sonuclari/cikti.txt
+      - name: sifrele ve kaydet
+        run: |
+          tar czf s.tgz test_sonuclari
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in s.tgz -out sonuc.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey kt_acik.pem -in k.bin -out anahtar.enc
+          rm -f k.bin s.tgz
+          git config user.name t; git config user.email t@users.noreply.github.com
+          git checkout -q --orphan sonuc
+          git rm -rq --cached .
+          git add -f sonuc.enc anahtar.enc
+          git commit -qm s
+          git push -qf origin sonuc

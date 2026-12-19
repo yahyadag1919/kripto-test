@@ -1,0 +1,1 @@
+pip install -q numba && python kripto_mum3.py
